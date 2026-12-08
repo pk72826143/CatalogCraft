@@ -65,7 +65,7 @@ function listings(){
   return table(state.products.filter(p=>(filter==='all'||p.status===filter||(filter==='out-of-stock'&&availableStock(p)===0))&&(!category||p.category===category)&&[p.name,p.sku,p.category].some(value=>value.toLowerCase().includes(query))));
 }
 function catalog(){
-  return title('Product catalog','Create listings, organize products by category, and manage inventory.',button('Add product','add','primary'))+
+  return title('Product catalog','Create listings, organize products by category, and manage inventory.',button('Publish catalog','publish-catalog')+button('Add product','add','primary'))+
   `<section class="panel"><div class="toolbar"><input type="search" id="search" aria-label="Search products" placeholder="Search product, SKU or category" value="${esc(search)}"><div class="actions"><select id="filter" aria-label="Filter listings">${[['all','All statuses'],['active','Active'],['draft','Draft'],['out-of-stock','Out of stock']].map(([v,l])=>option(v,l,filter)).join('')}</select><select id="category" aria-label="Category">${option('','All categories',category)}${categories().map(c=>option(c,c,category)).join('')}</select></div></div><div id="listings">${listings()}</div></section>`;
 }
 function productForm(id){
@@ -252,6 +252,7 @@ document.addEventListener('click',event=>{
   const {action,id,step}=b.dataset;
   switch(action){
     case 'add': productForm();break;
+    case 'publish-catalog': showCatalogPublisher();break;
     case 'edit': productForm(id);break;
     case 'close': dialog.close();break;
     case 'delete':{

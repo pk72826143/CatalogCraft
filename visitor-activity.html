@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="catalogcraft-visits" content="https://kncfdtgyqdaemvudtuxd.supabase.co/functions/v1/catalogcraft-visits">
+  <title>Visitor Activity | CatalogCraft</title>
+  <link rel="stylesheet" href="./style.css?v=6">
+  <script defer src="./visitor-activity.js"></script>
+</head>
+<body>
+<main class="wrap">
+  <a class="btn" href="./index.html#dashboard">Studio dashboard</a>
+  <div class="header"><h1>Visitor Activity</h1></div>
+  <form class="panel controls fields" id="visitor-unlock">
+    <label>Owner access key<input name="ownerKey" type="password" required autocomplete="off"></label>
+    <button class="btn primary">Unlock log</button>
+  </form>
+  <p role="status" id="visitor-status"></p>
+  <section class="panel" id="visitor-log" hidden>
+    <div class="panelhead"><label><input type="checkbox" id="visitor-reveal"> Show full IP addresses</label><button class="btn" id="visitor-lock">Lock log</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Visit time</th><th>Page</th><th>IP</th><th>Device</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section class="panel controls" id="privacy">
+    <h2>Visitor privacy</h2>
+    <p>When enabled, this store records product and storefront views, timestamps, public IP addresses when available, and browser-reported device information for store activity. The log requires the owner access key. Records are scheduled for deletion after 30 days. Store activity logging uses no tracking cookies.</p>
+  </section>
+</main>
+</body>
+</html>

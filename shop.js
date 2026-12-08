@@ -5,7 +5,10 @@ const shopSample={
 };
 const shopInfo=p=>({...shopSample[p.id],...p});
 const availableStock=p=>p.outOfStock?0:p.stock;
-const shopProducts=()=>state.products.filter(p=>p.status==='active').map(p=>({...p,stock:availableStock(p)}));
+const catalogProducts=(preview=false)=>preview?state.products:(publicCatalog?.products??state.products);
+const shopProducts=(preview=false)=>catalogProducts(preview).filter(p=>p.status==='active').map(p=>({
+  ...p,stock:Math.max(0,availableStock(p)-(publicCatalog&&!preview?(state.demoPurchased?.[p.id]??0):0)),
+}));
 const shopAsset=(p,url,angle=0)=>url?`<img src="${esc(url)}" alt="${esc(p.name)}">`:`<div class="shop-illustration ${esc(p.id==='tote'?'tote':p.id==='pouch'?'pouch':'generic')} angle-${angle}"><span aria-hidden="true">${esc(p.icon||'◇')}</span></div>`;
 const shopImages=p=>[p.image,...(p.gallery||[])].filter(url=>/^(https:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(url));
 const shopCart=()=>Object.entries(state.shopCart??Object.fromEntries(Object.entries(state.cart).map(([id,qty])=>[id,{id,qty,color:'',pack:''}]))).map(([key,line])=>({...line,key}));
@@ -28,7 +31,7 @@ function shopStore(p,theme,sections,preview){
   const css=`--surface:${theme.surface};--text:${theme.text};--accent:${theme.accent};--onaccent:${luminance(theme.accent)>.179?'#000':'#fff'};--radius:${theme.radius}px;--storefont:${theme.font}`;
   let content;
   if(p)content=shopProduct({...shopInfo(p),stock:availableStock(p)},theme,sections,preview);
-  else content=`<div class="shop-content"><section class="shop-banner"><div><h1>Everyday essentials</h1><p>Bags, accessories, and goods for work and travel.</p></div><div class="shop-banner-art" aria-hidden="true"></div></section><div class="shop-results-head"><h2>Shop the catalog</h2><div class="actions"><select id="shop-category" aria-label="Filter by category" ${preview?'disabled':''}>${option('','All categories',shopCategory)}${[...new Set(shopProducts().map(p=>p.category).filter(Boolean))].sort().map(c=>option(c,c,shopCategory)).join('')}</select><select id="shop-sort" aria-label="Sort products" ${preview?'disabled':''}>${option('featured','Featured',shopSort)}${option('low','Price: low to high',shopSort)}${option('high','Price: high to low',shopSort)}</select></div></div><div id="shop-results">${shopResults(preview)}</div></div>`;
+  else content=`<div class="shop-content"><section class="shop-banner"><div><h1>Everyday essentials</h1><p>Bags, accessories, and goods for work and travel.</p></div><div class="shop-banner-art" aria-hidden="true"></div></section><div class="shop-results-head"><h2>Shop the catalog</h2><div class="actions"><select id="shop-category" aria-label="Filter by category" ${preview?'disabled':''}>${option('','All categories',shopCategory)}${[...new Set(shopProducts(preview).map(p=>p.category).filter(Boolean))].sort().map(c=>option(c,c,shopCategory)).join('')}</select><select id="shop-sort" aria-label="Sort products" ${preview?'disabled':''}>${option('featured','Featured',shopSort)}${option('low','Price: low to high',shopSort)}${option('high','Price: high to low',shopSort)}</select></div></div><div id="shop-results">${shopResults(preview)}</div></div>`;
   return shopShell(theme,css,content,preview);
 }
 function shopShell(theme,css,content,preview=false){
@@ -37,7 +40,7 @@ function shopShell(theme,css,content,preview=false){
 const shopCard=(p,preview=false)=>`<${preview?'div':'a'} class="shop-card" ${preview?'':`href="#store/${p.id}"`}><div class="shop-card-image">${shopAsset(p,shopImages(p)[0])}</div><div class="shop-card-copy"><small>${esc(p.category||p.brand||'')}</small><h3>${esc(p.name)}</h3>${shopPrice(p)}${p.stock?'':'<small>Out of stock</small>'}</div></${preview?'div':'a'}>`;
 function shopResults(preview=false){
   const words=(preview?'':shopQuery).toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const products=shopProducts().map(shopInfo).filter(p=>(preview||!shopCategory||p.category===shopCategory)&&words.every(word=>[p.name,p.category,p.brand,p.description,p.sku].join(' ').toLowerCase().includes(word)));
+  const products=shopProducts(preview).map(shopInfo).filter(p=>(preview||!shopCategory||p.category===shopCategory)&&words.every(word=>[p.name,p.category,p.brand,p.description,p.sku].join(' ').toLowerCase().includes(word)));
   if(shopSort!=='featured')products.sort((a,b)=>shopSort==='low'?a.price-b.price:b.price-a.price);
   return `<p class="shop-count">${products.length} ${products.length===1?'product':'products'}${!preview&&shopQuery?` for “${esc(shopQuery)}”`:''}</p>${products.length?`<div class="shop-grid">${products.map(p=>shopCard(p,preview)).join('')}</div>`:'<p class="shop-box">No products match your search.</p>'}`;
 }
@@ -73,6 +76,8 @@ function shopRelated(p){
   return related.length?`<section class="shop-related"><h2>You may also like</h2><div class="shop-grid">${related.map(item=>shopCard(shopInfo(item))).join('')}</div></section>`:'';
 }
 function shopPage(view,id,p){
+  if(publicCatalogLoading)return '<main class="storepage"><p role="status">Loading storefront catalog…</p></main>';
+  if(view==='store'&&id)p=shopProducts().find(item=>item.id===id);
   const theme=state.theme;
   const css=`--surface:${theme.surface};--text:${theme.text};--accent:${theme.accent};--onaccent:${luminance(theme.accent)>.179?'#000':'#fff'};--radius:${theme.radius}px;--storefont:${theme.font}`;
   if(view==='store'&&p?.status==='active'&&productSelection?.id!==id)productSelection={id,image:0,qty:1};
@@ -87,7 +92,7 @@ function shopPage(view,id,p){
   }
   if(view==='order')content=`<div class="shop-content"><section class="shop-box shop-receipt"><small>DEMO CHECKOUT</small><h1>${receipt?'Demo order placed':'Order confirmation'}</h1>${receipt?`<p>Reference <strong>${esc(receipt.id)}</strong></p><p>${receipt.count} item(s) · ${money(receipt.total)}</p><p>No payment was collected. No shipment will be created.</p>`:'<p>Complete a demo checkout to see an order confirmation.</p>'}${link('Continue shopping','store')}</section></div>`;
   if(view==='store'&&id&&!p)content='<div class="shop-content"><h1>Product unavailable</h1><p>This listing is no longer active.</p></div>';
-  const body=content?shopShell(theme,css,content):shopStore(p,theme,p?(state.pages[id]??defaultPage()):[],false);
+  const body=content?shopShell(theme,css,content):shopStore(p,theme,p?((publicCatalog?.pages??state.pages)[id]??defaultPage()):[],false);
   return `<main class="storepage shop-page"><div class="shop-admin"><a href="#dashboard">Studio dashboard</a><span>Demo storefront</span></div>${body}</main>`;
 }
 const shopSum=lines=>lines.reduce((sum,line)=>sum+Math.round(line.p.price*100)*line.qty,0)/100;
@@ -143,7 +148,10 @@ document.addEventListener('submit',event=>{
     for(const line of lines)counts.set(line.id,(counts.get(line.id)??0)+line.qty);
     const products=state.products.map(p=>({...p,stock:p.stock-(counts.get(p.id)??0)}));
     const order={id:'MR-'+uid().slice(0,8).toUpperCase(),count:lines.reduce((sum,line)=>sum+line.qty,0),total:shopSum(lines)};
-    const next={...state,products};
+    const next=publicCatalog?{...state,demoPurchased:Object.fromEntries([
+      ...Object.entries(state.demoPurchased??{}),
+      ...Array.from(counts,([id,qty])=>[id,(state.demoPurchased?.[id]??0)+qty]),
+    ])}:{...state,products};
     if(!direct){
       const purchased=new Map(lines.map(line=>[line.key,line.qty]));
       next.shopCart=Object.fromEntries(shopCart().flatMap(({key,...line})=>{

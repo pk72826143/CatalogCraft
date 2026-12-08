@@ -25,7 +25,7 @@ Deno.serve(async (request) => {
   if (origin !== storeOrigin) return respond(403);
   headers.set("Access-Control-Allow-Origin", storeOrigin);
   headers.set("Access-Control-Allow-Headers", "authorization, content-type");
-  headers.set("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+  headers.set("Access-Control-Allow-Methods", "POST, GET, PUT, OPTIONS");
   if (request.method === "OPTIONS") return respond(204);
 
   const dbHeaders = {
@@ -34,6 +34,42 @@ Deno.serve(async (request) => {
     "Content-Type": "application/json",
   };
   const table = url + "/rest/v1/catalogcraft_visits";
+
+  if (new URL(request.url).pathname.endsWith("/catalog")) {
+    const catalog = url + "/rest/v1/catalogcraft_catalog";
+    if (request.method === "GET") {
+      const result = await fetch(catalog + "?id=eq.1&select=snapshot,published_at", { headers: dbHeaders });
+      if (!result.ok) return respond(502);
+      const rows = await result.json();
+      return respond(200, rows[0] ?? null);
+    }
+    if (request.method !== "PUT") return respond(405);
+    if (!ownerAuthorized(request)) return respond(401);
+    const reader = request.body?.getReader();
+    if (!reader) return respond(400);
+    const decoder = new TextDecoder();
+    let raw = "", size = 0;
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.length;
+      if (size > 5000000) { await reader.cancel(); return respond(413); }
+      raw += decoder.decode(part.value, {stream:true});
+    }
+    raw += decoder.decode();
+    let data;
+    try { data = JSON.parse(raw); } catch { return respond(400); }
+    if (!Array.isArray(data?.products) || data.products.length > 500 ||
+        data.products.some(p => !p || typeof p.id !== "string" || !/^[a-z0-9-]{1,80}$/i.test(p.id) ||
+          p.status !== "active" || !Number.isFinite(p.price) || !Number.isInteger(p.stock) || p.stock < 0 || typeof p.name !== "string") ||
+        new Set(data.products.map(p => p.id)).size !== data.products.length ||
+        !data.pages || typeof data.pages !== "object" || Array.isArray(data.pages)) return respond(400);
+    const result = await fetch(catalog + "?on_conflict=id", {
+      method:"POST", headers:{...dbHeaders,Prefer:"resolution=merge-duplicates,return=minimal"},
+      body: JSON.stringify({id:1,snapshot:{products:data.products,pages:data.pages},published_at:new Date().toISOString()}),
+    });
+    return respond(result.ok ? 204 : 502);
+  }
 
   if (request.method === "GET") {
     if (!ownerAuthorized(request)) return respond(401);
